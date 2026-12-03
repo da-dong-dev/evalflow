@@ -15,6 +15,7 @@ from backend.config import settings
 from backend.db import SessionLocal
 from backend.llm import chat, chat_json
 from backend.models import Run
+from backend.stats import dataset_comparability
 
 MAX_HYPOTHESES = 3
 MAX_EVIDENCE_ITEMS = 6
@@ -132,6 +133,7 @@ first_tool 可以为 null。"""
 def _investigator(state: AnalysisState) -> None:
     max_steps = max(1, min(settings.run_analysis_max_steps, 10))
     planned = state.evidence.pop() if state.evidence and state.evidence[-1].get("kind") == "planned_first_tool" else None
+    seen_actions: set[str] = set()
 
     for step in range(1, max_steps + 1):
         step_started = time.monotonic()
@@ -168,6 +170,16 @@ run 摘要：
         args = action.get("args") if isinstance(action.get("args"), dict) else {}
         if not isinstance(tool, str) or not tool:
             return
+
+        action_key = json.dumps([tool, args], ensure_ascii=False, sort_keys=True)
+        if action_key in seen_actions:
+            # 同一工具 + 同一参数重复调用只会烧钱，不会带来新证据
+            state.evidence.append(
+                {"kind": "tool_result", "tool": tool, "reason": "重复调用，已停止", "result": {"ok": False, "code": "duplicate"}}
+            )
+            _record(state, "investigator", step, step_started, tool=tool, ok=False)
+            return
+        seen_actions.add(action_key)
 
         result = execute_tool(
             tool,
@@ -226,7 +238,15 @@ run 摘要：
 def analyze_run(run_id: int, baseline_run_id: int | None = None) -> dict[str, Any]:
     """执行一次只读分析；不存在抛 NotFound，LLM 不可用抛 Unavailable。"""
     _require_runs(run_id, baseline_run_id)
-    summary = execute_tool("get_run_summary", {}, run_id=run_id)["data"]
+    summary = {"run": execute_tool("get_run_summary", {}, run_id=run_id)["data"]}
+    if baseline_run_id is not None:
+        summary["baseline"] = execute_tool(
+            "get_run_summary", {}, run_id=baseline_run_id
+        )["data"]
+        summary["comparability"] = dataset_comparability(run_id, baseline_run_id)
+        summary["gate"] = execute_tool(
+            "get_gate", {}, run_id=run_id, baseline_run_id=baseline_run_id
+        )["data"]
     state = AnalysisState(run_id=run_id, baseline_run_id=baseline_run_id, summary=summary)
     try:
         _planner(state)

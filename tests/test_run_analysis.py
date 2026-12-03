@@ -52,10 +52,13 @@ def test_analyze_run_orchestration(run_id, monkeypatch):
 def test_investigator_stops_at_max_steps(run_id, monkeypatch):
     monkeypatch.setattr(run_analysis.settings, "run_analysis_max_steps", 3)
 
+    step = {"n": 0}
+
     def fake_chat_json(messages, temperature=0.0):
         if "规划者" in messages[-1]["content"]:
             return {"hypotheses": []}
-        return {"tool": "get_run_summary", "args": {}, "reason": "继续查"}
+        step["n"] += 1
+        return {"tool": "get_run_summary", "args": {"n": step["n"]}, "reason": "继续查"}
 
     monkeypatch.setattr(run_analysis, "chat_json", fake_chat_json)
     monkeypatch.setattr(run_analysis, "execute_tool", lambda *a, **k: {"ok": True, "data": {}})
