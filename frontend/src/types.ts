@@ -189,3 +189,19 @@ export interface DatasetValidation {
   summary: { errors: number; warnings: number; total: number }
   issues: DatasetIssue[]
 }
+
+export interface RunAnalysisTrace {
+  agent: string
+  step: number
+  tool: string | null
+  ok: boolean
+  duration_ms: number
+}
+
+export interface RunAnalysisResult {
+  run_id: number
+  baseline_run_id: number | null
+  status: string
+  report: string
+  trace: RunAnalysisTrace[]
+}

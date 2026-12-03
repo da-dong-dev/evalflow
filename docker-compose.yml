@@ -36,6 +36,11 @@ services:
       - CHROMA_HOST=chroma
       - CHROMA_PORT=8000
       - REDIS_URL=redis://redis:6379/0 # Celery broker(评测任务队列)
+      - ENABLE_RUN_ANALYSIS=${ENABLE_RUN_ANALYSIS:-false}
+      - RUN_ANALYSIS_MAX_STEPS=${RUN_ANALYSIS_MAX_STEPS:-5}
+      - RATE_LIMIT_ANALYSIS_PER_MINUTE=${RATE_LIMIT_ANALYSIS_PER_MINUTE:-1}
+      - ANALYSIS_DAILY_BUDGET_YUAN=${ANALYSIS_DAILY_BUDGET_YUAN:-2.0}
+      - ANALYSIS_ESTIMATED_COST_YUAN=${ANALYSIS_ESTIMATED_COST_YUAN:-0.2}
       - DATABASE_URL=${DATABASE_URL:-sqlite:///data/eval.db} # 留空=SQLite;可选 postgresql+psycopg://...
     volumes:
       - sqlite_data:/app/data # SQLite 落盘,容器重建不丢

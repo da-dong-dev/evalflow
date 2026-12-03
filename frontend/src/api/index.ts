@@ -1,6 +1,6 @@
 // 类型化接口方法(不再手写 header,统一走 client)
 import { request } from './client'
-import type { BucketAttributionResult, CalibrationResult, Dataset, DatasetItem, DatasetPage, DatasetValidation, GateResult, KnowledgeMap, ModelComparison, Run, RunDetail, RunDiffResult, RunTrend, TraceRow } from '../types'
+import type { BucketAttributionResult, CalibrationResult, Dataset, DatasetItem, DatasetPage, DatasetValidation, GateResult, KnowledgeMap, ModelComparison, Run, RunDetail, RunDiffResult, RunTrend, RunAnalysisResult, TraceRow } from '../types'
 
 export const api = {
   // 读接口都收 signal(useRequest 用来打断上次请求);写接口一次性触发,不收
@@ -40,5 +40,10 @@ export const api = {
     request<BucketAttributionResult>(`/runs/${id}/bucket-attribution?baseline_run_id=${baselineId}`, { signal }),
   getModelComparison: (signal?: AbortSignal) => request<{ models: ModelComparison[] }>('/runs/model-comparison', { signal }),
   listTraces: (id: number, signal?: AbortSignal) => request<TraceRow[]>(`/runs/${id}/traces`, { signal }),
+  analyzeRun: (id: number, baselineId?: number) =>
+    request<RunAnalysisResult>(`/runs/${id}/analyze`, {
+      method: 'POST',
+      data: { baseline_run_id: baselineId ?? null },
+    }),
   getKnowledgeMap: (signal?: AbortSignal) => request<KnowledgeMap>('/knowledge/map', { signal }),
 }

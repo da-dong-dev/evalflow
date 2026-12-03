@@ -37,3 +37,28 @@ class SlidingWindowLimiter:
 
 
 run_limiter = SlidingWindowLimiter(settings.rate_limit_runs_per_minute)
+
+
+class KeyedSlidingWindowLimiter:
+    """按 key（如 IP）分桶的滑动窗口限流，用于公网可触发的烧钱接口。"""
+
+    def __init__(self, max_requests: int, window_seconds: float = 60.0):
+        self._limiters: dict[str, SlidingWindowLimiter] = {}
+        self._lock = Lock()
+        self.max_requests = max_requests
+        self.window_seconds = window_seconds
+
+    def allow(self, key: str) -> bool:
+        with self._lock:
+            limiter = self._limiters.get(key)
+            if limiter is None:
+                limiter = SlidingWindowLimiter(self.max_requests, self.window_seconds)
+                self._limiters[key] = limiter
+        return limiter.allow()
+
+    def _reset(self) -> None:
+        with self._lock:
+            self._limiters.clear()
+
+
+analysis_limiter = KeyedSlidingWindowLimiter(settings.rate_limit_analysis_per_minute)

@@ -13,12 +13,14 @@ from backend.config import settings
 from backend.db import SessionLocal, init_db
 from backend.logging_config import setup_logging
 from backend.models import Dataset, DatasetItem, Run, Score, Trace, _now
-from backend.ratelimit import run_limiter
+from backend.analysis_budget import analysis_budget
+from backend.ratelimit import analysis_limiter, run_limiter
 from backend.snapshot import build_snapshot, config_retrieval, config_top_k
 from backend.stats import aggregate_run, dataset_comparability, run_export_csv_stream, runs_trend
 from backend.gate import evaluate_gate
 from backend.calibration import calibration_report
 from backend.dataset_check import validate_dataset
+from backend.run_analysis import AnalysisNotFound, AnalysisUnavailable, analyze_run
 
 
 @asynccontextmanager
@@ -114,6 +116,10 @@ class GoldIn(BaseModel):
 class RunIn(BaseModel):
     dataset_id: int
     config: str = "{}"
+
+
+class AnalyzeIn(BaseModel):
+    baseline_run_id: int | None = None
 
 
 # 服务身份标识。
@@ -264,6 +270,55 @@ def create_run(body: RunIn):
     else:
         run_task.delay(rid)  # 入队由 Celery worker 消费(Ch10),不再用进程内 BackgroundTasks
     return {"id": rid, "status": "running"}
+
+
+def _request_ip(request: Request) -> str:
+    xff = request.headers.get("x-forwarded-for", "")
+    if xff:
+        return xff.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
+@app.post("/runs/{run_id}/analyze")
+def analyze_run_api(
+    run_id: int,
+    request: Request,
+    body: AnalyzeIn | None = None,
+):
+    """只读失败归因：Planner → Investigator → Writer。默认关闭。"""
+    if not settings.enable_run_analysis:
+        raise HTTPException(status_code=404, detail="Not Found")
+
+    ip = _request_ip(request)
+    if not analysis_limiter.allow(ip):
+        raise HTTPException(
+            status_code=429,
+            detail={"code": "rate_limited", "message": "分析过于频繁，请稍后再试"},
+        )
+    if not analysis_budget.allow():
+        raise HTTPException(
+            status_code=429,
+            detail={"code": "budget_exhausted", "message": "今日分析预算已用完"},
+        )
+    analysis_budget.charge()
+
+    try:
+        return analyze_run(run_id, body.baseline_run_id if body else None)
+    except AnalysisNotFound as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except AnalysisUnavailable as exc:
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "llm_unavailable", "message": str(exc)},
+        ) from exc
+    except Exception as exc:
+        import logging
+
+        logging.getLogger(__name__).exception("run 分析失败")
+        raise HTTPException(
+            status_code=502,
+            detail={"code": "analysis_failed", "message": "分析失败，请稍后重试"},
+        ) from exc
 
 
 @app.get("/runs")

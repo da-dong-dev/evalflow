@@ -42,6 +42,15 @@ class Settings(BaseSettings):
     ecom_base_url: str = "http://127.0.0.1:8091"
     ecom_timeout: int = 120
     ecom_max_rpm: int = 30
+    # —— Ch33 Run 失败归因多 Agent ——
+    enable_run_analysis: bool = False      # 关闭时 /runs/{id}/analyze 404
+    run_analysis_max_steps: int = 5        # Investigator 最大工具步数
+    run_analysis_trace_limit: int = 10     # 低分 trace 最大条数
+    # 公网保护：每个 IP 每分钟 1 次；每日按固定成本估算（不是 token 对账）
+    rate_limit_analysis_per_minute: int = 1
+    analysis_daily_budget_yuan: float = 2.0
+    analysis_estimated_cost_yuan: float = 0.2
+
     # —— Ch30 裁判独立配置 ——
     # 留空 = 回退到 CHAT_*(兼容旧行为)。**单独配裁判是为了能做 A/B 和交叉验证**:
     # Ch28 实测「换裁判让 context_recall 差 0.31,而门禁容忍度只有 0.05」——
