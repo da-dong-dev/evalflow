@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { Alert, Button, Card, Descriptions, Drawer, Result, Select, Skeleton, Space, Table, Tag, Tooltip, message } from 'antd'
+import { Alert, Button, Card, Descriptions, Drawer, Result, Select, Skeleton, Space, Spin, Table, Tag, Tooltip, message } from 'antd'
 import { api } from '../api'
 import { exportRunCsvUrl } from '../api/client'
 import { useRequest } from '../hooks/useRequest'
@@ -12,6 +12,68 @@ import BucketChart from '../components/BucketChart'
 import { metricDesc, metricLabel, METRIC_LABELS } from '../utils/metrics'
 
 const fmt = (v: number | null) => (v === null ? '—' : v.toFixed(4))
+
+/** 报告是受控 Markdown（标题/列表/加粗），不引 react-markdown，渲染这三类即可。 */
+function renderInline(text: string) {
+  return text.split(/(\*\*[^*]+\*\*)/g).map((part, index) => {
+    if (part.startsWith('**') && part.endsWith('**')) {
+      return <strong key={index}>{part.slice(2, -2)}</strong>
+    }
+    return <span key={index}>{part}</span>
+  })
+}
+
+const AGENT_LABELS: Record<string, string> = {
+  planner: '规划者',
+  investigator: '调查者',
+  writer: '撰写者',
+}
+
+function ReportMarkdown({ text }: { text: string }) {
+  const blocks: JSX.Element[] = []
+  let bullets: string[] = []
+  let ordered: string[] = []
+
+  const flush = () => {
+    if (bullets.length) {
+      blocks.push(
+        <ul key={`ul-${blocks.length}`} style={{ margin: '4px 0 12px', paddingLeft: 22 }}>
+          {bullets.map((item, i) => <li key={i} style={{ marginBottom: 4 }}>{renderInline(item)}</li>)}
+        </ul>,
+      )
+      bullets = []
+    }
+    if (ordered.length) {
+      blocks.push(
+        <ol key={`ol-${blocks.length}`} style={{ margin: '4px 0 12px', paddingLeft: 22 }}>
+          {ordered.map((item, i) => <li key={i} style={{ marginBottom: 4 }}>{renderInline(item)}</li>)}
+        </ol>,
+      )
+      ordered = []
+    }
+  }
+
+  for (const raw of text.split('\n')) {
+    const line = raw.trimEnd()
+    if (line.startsWith('## ')) {
+      flush()
+      blocks.push(<h3 key={`h-${blocks.length}`} style={{ margin: '18px 0 8px', fontSize: 16 }}>{line.slice(3)}</h3>)
+    } else if (line.startsWith('- ')) {
+      if (ordered.length) flush()
+      bullets.push(line.slice(2))
+    } else if (/^\d+\.\s/.test(line)) {
+      if (bullets.length) flush()
+      ordered.push(line.replace(/^\d+\.\s/, ''))
+    } else if (line.trim()) {
+      flush()
+      blocks.push(<p key={`p-${blocks.length}`} style={{ margin: '6px 0', lineHeight: 1.7 }}>{renderInline(line)}</p>)
+    } else {
+      flush()
+    }
+  }
+  flush()
+  return <div style={{ fontSize: 13, color: '#333' }}>{blocks}</div>
+}
 
 
 // 复现上下文快照(Ch09):config 里系统快照字段的形态
@@ -52,6 +114,7 @@ export default function RunDetailView() {
   const [chartMetric, setChartMetric] = useState<string | null>(null)
   const [analysis, setAnalysis] = useState<RunAnalysisResult | null>(null)
   const [analysisOpen, setAnalysisOpen] = useState(false)
+  const [analysisError, setAnalysisError] = useState('')
   const [analyzing, setAnalyzing] = useState(false)
 
   // 回归门禁(Ch15):基线选择 + 门禁结果。
@@ -119,13 +182,16 @@ export default function RunDetailView() {
   }
 
   const runAnalysis = async () => {
+    // 先打开抽屉再请求：用户立刻看到「Agent 正在分析」，而不是盯着按钮等
+    setAnalysis(null)
+    setAnalysisError('')
+    setAnalysisOpen(true)
     setAnalyzing(true)
     try {
       const result = await api.analyzeRun(id, baselineId ?? undefined)
       setAnalysis(result)
-      setAnalysisOpen(true)
     } catch (e) {
-      message.error(e instanceof Error ? e.message : '分析失败')
+      setAnalysisError(e instanceof Error ? e.message : '分析失败')
     } finally {
       setAnalyzing(false)
     }
@@ -495,15 +561,33 @@ export default function RunDetailView() {
         open={analysisOpen}
         onClose={() => setAnalysisOpen(false)}
       >
-        {analysis ? (
+        {analyzing ? (
+          <div style={{ textAlign: 'center', padding: '48px 0' }}>
+            <Spin size="large" />
+            <p style={{ color: '#666', marginTop: 12 }}>
+              规划者正在制定排查计划，调查者会调用只读工具查证据…
+            </p>
+          </div>
+        ) : null}
+        {analysisError ? <Alert type="error" showIcon message={analysisError} /> : null}
+        {!analyzing && analysis ? (
           <Space direction="vertical" style={{ width: '100%' }} size="middle">
-            <pre style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{analysis.report}</pre>
+            <ReportMarkdown text={analysis.report} />
             <Table
               size="small"
               rowKey={(row) => `${row.agent}-${row.step}-${row.tool ?? ''}`}
               dataSource={analysis.trace}
               columns={[
-                { title: 'Agent', dataIndex: 'agent' },
+                {
+                  title: 'Agent',
+                  dataIndex: 'agent',
+                  render: (v: string) => (
+                    <span>
+                      {AGENT_LABELS[v] ?? v}
+                      <span style={{ color: '#999', marginLeft: 6, fontSize: 12 }}>{v}</span>
+                    </span>
+                  ),
+                },
                 { title: 'Step', dataIndex: 'step', width: 70 },
                 { title: '工具', dataIndex: 'tool', render: (v?: string) => v ?? '—' },
                 { title: '结果', dataIndex: 'ok', width: 70, render: (v: boolean) => (v ? 'OK' : 'FAIL') },
