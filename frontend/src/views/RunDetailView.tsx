@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { Alert, Button, Card, Descriptions, Result, Select, Skeleton, Space, Table, Tag, Tooltip, message } from 'antd'
+import { Alert, Button, Card, Descriptions, Drawer, Result, Select, Skeleton, Space, Table, Tag, Tooltip, message } from 'antd'
 import { api } from '../api'
 import { exportRunCsvUrl } from '../api/client'
 import { useRequest } from '../hooks/useRequest'
 import { useRunCompletionNotice } from '../hooks/useRunCompletionNotice'
-import type { BucketAttribution, GateCheck, TraceRow } from '../types'
+import type { BucketAttribution, GateCheck, RunAnalysisResult, TraceRow } from '../types'
 import ComparabilityAlert from '../components/ComparabilityAlert'
 import MetricCard from '../components/MetricCard'
 import BucketChart from '../components/BucketChart'
@@ -50,6 +50,9 @@ export default function RunDetailView() {
   const { data: run, loading, error, reload } = useRequest((s) => api.getRun(id, s), [id])
   const { data: traces, reload: reloadTraces } = useRequest((s) => api.listTraces(id, s), [id])
   const [chartMetric, setChartMetric] = useState<string | null>(null)
+  const [analysis, setAnalysis] = useState<RunAnalysisResult | null>(null)
+  const [analysisOpen, setAnalysisOpen] = useState(false)
+  const [analyzing, setAnalyzing] = useState(false)
 
   // 回归门禁(Ch15):基线选择 + 门禁结果。
   // 区分两个来源(Ch24):URL 里的 = 用户显式选的(可分享);autoBaseline = 自动挑的默认值。
@@ -115,6 +118,19 @@ export default function RunDetailView() {
     a.click()
   }
 
+  const runAnalysis = async () => {
+    setAnalyzing(true)
+    try {
+      const result = await api.analyzeRun(id, baselineId ?? undefined)
+      setAnalysis(result)
+      setAnalysisOpen(true)
+    } catch (e) {
+      message.error(e instanceof Error ? e.message : '分析失败')
+    } finally {
+      setAnalyzing(false)
+    }
+  }
+
   // 复现上下文:解析 config 快照;老 run 缺字段显示 —
   const cfg = useMemo<Snapshot>(() => {
     try { return JSON.parse(run?.config || '{}') }
@@ -167,6 +183,15 @@ export default function RunDetailView() {
           )}
         </h2>
         <Space>
+          <Tooltip title="用只读 Agent 分析这次 run 的失败原因；需要后端开启 ENABLE_RUN_ANALYSIS">
+            <Button
+              loading={analyzing}
+              disabled={run.status !== 'done'}
+              onClick={() => void runAnalysis()}
+            >
+              AI 归因
+            </Button>
+          </Tooltip>
           <Tooltip title="用本次 run 的快照配置(top_k / 检索方式 / 数据集)重新发起一次评测,用来复现这次的跑法">
             <Button onClick={rerun}>一键复跑</Button>
           </Tooltip>
@@ -464,6 +489,30 @@ export default function RunDetailView() {
           ]}
         />
       </Card>
+      <Drawer
+        title={`AI 归因 · Run #${id}`}
+        width={720}
+        open={analysisOpen}
+        onClose={() => setAnalysisOpen(false)}
+      >
+        {analysis ? (
+          <Space direction="vertical" style={{ width: '100%' }} size="middle">
+            <pre style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{analysis.report}</pre>
+            <Table
+              size="small"
+              rowKey={(row) => `${row.agent}-${row.step}-${row.tool ?? ''}`}
+              dataSource={analysis.trace}
+              columns={[
+                { title: 'Agent', dataIndex: 'agent' },
+                { title: 'Step', dataIndex: 'step', width: 70 },
+                { title: '工具', dataIndex: 'tool', render: (v?: string) => v ?? '—' },
+                { title: '结果', dataIndex: 'ok', width: 70, render: (v: boolean) => (v ? 'OK' : 'FAIL') },
+                { title: '耗时(ms)', dataIndex: 'duration_ms', width: 100 },
+              ]}
+            />
+          </Space>
+        ) : null}
+      </Drawer>
     </div>
   )
 }
