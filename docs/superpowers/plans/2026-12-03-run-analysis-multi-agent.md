@@ -74,7 +74,7 @@
 
 ---
 
-### Task 3：API 与开关
+### Task 3：API、开关与公网保护
 
 **文件**：`backend/main.py`、`backend/config.py`
 
@@ -89,6 +89,9 @@
   - LLM 不可用 → 503；
   - 其他异常 → 502，detail 不泄露 traceback。
 - [ ] 响应：`{run_id, baseline_run_id, status, report, trace}`。
+- [ ] 每 IP 限流 1 次/分（`RATE_LIMIT_ANALYSIS_PER_MINUTE`）；
+- [ ] 每日估算预算（`ANALYSIS_DAILY_BUDGET_YUAN`，每次按 `ANALYSIS_ESTIMATED_COST_YUAN` 扣）；
+- [ ] 超频/预算耗尽 → 429，detail 带 `rate_limited` / `budget_exhausted`。
 
 **测试**：`tests/test_api.py` 或新增 `tests/test_analysis_api.py`
 

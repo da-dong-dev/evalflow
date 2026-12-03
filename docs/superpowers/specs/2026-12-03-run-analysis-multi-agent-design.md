@@ -135,6 +135,9 @@ body: {"baseline_run_id": 27}   # 可选
 | `RUN_ANALYSIS_MAX_STEPS` | 5 | Investigator 最大工具步数 |
 | `RUN_ANALYSIS_TIMEOUT` | 30 | 单次 LLM 调用超时（复用 chat 超时也可） |
 | `RUN_ANALYSIS_TRACE_LIMIT` | 10 | 低分 trace 最大条数 |
+| `RATE_LIMIT_ANALYSIS_PER_MINUTE` | 1 | 每 IP 每分钟最多分析次数 |
+| `ANALYSIS_DAILY_BUDGET_YUAN` | 2.0 | 每日分析预算（按次估算） |
+| `ANALYSIS_ESTIMATED_COST_YUAN` | 0.2 | 每次分析的估算成本 |
 
 ## 6. 可观测与成本
 
@@ -151,7 +154,8 @@ body: {"baseline_run_id": 27}   # 可选
 5. baseline 不存在返回 404；
 6. 功能开关关闭返回 404；
 7. LLM 超时返回 503，不 500；
-8. 后端测试全绿。
+8. 后端测试全绿；
+9. 超频返回 429（`rate_limited`），预算耗尽返回 429（`budget_exhausted`）。
 
 ## 8. 非目标
 

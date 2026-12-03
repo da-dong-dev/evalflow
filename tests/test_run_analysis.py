@@ -10,6 +10,18 @@ from backend.db import SessionLocal, init_db
 from backend.models import Dataset, Run
 
 
+@pytest.fixture(autouse=True)
+def _reset_analysis_limits(monkeypatch):
+    """分析接口有限流/预算；单测里放行，避免跨用例耗尽。"""
+    from backend import main
+
+    main.analysis_limiter._reset()
+    main.analysis_budget._reset()
+    monkeypatch.setattr(main.analysis_limiter, "allow", lambda ip: True)
+    monkeypatch.setattr(main.analysis_budget, "allow", lambda: True)
+    monkeypatch.setattr(main.analysis_budget, "charge", lambda: None)
+
+
 @pytest.fixture
 def run_id():
     init_db()
@@ -119,3 +131,29 @@ def test_analyze_api_switch_and_errors(run_id, monkeypatch):
 
     monkeypatch.setattr(main, "analyze_run", unavailable)
     assert client.post(f"/runs/{run_id}/analyze", json={}).status_code == 503
+
+
+def test_analyze_api_rate_limited(run_id, monkeypatch):
+    from backend import main
+
+    monkeypatch.setattr(main.settings, "enable_run_analysis", True)
+    monkeypatch.setattr(main.analysis_limiter, "allow", lambda ip: False)
+
+    client = TestClient(main.app)
+    resp = client.post(f"/runs/{run_id}/analyze", json={})
+
+    assert resp.status_code == 429
+    assert resp.json()["detail"]["code"] == "rate_limited"
+
+
+def test_analyze_api_budget_exhausted(run_id, monkeypatch):
+    from backend import main
+
+    monkeypatch.setattr(main.settings, "enable_run_analysis", True)
+    monkeypatch.setattr(main.analysis_budget, "allow", lambda: False)
+
+    client = TestClient(main.app)
+    resp = client.post(f"/runs/{run_id}/analyze", json={})
+
+    assert resp.status_code == 429
+    assert resp.json()["detail"]["code"] == "budget_exhausted"
