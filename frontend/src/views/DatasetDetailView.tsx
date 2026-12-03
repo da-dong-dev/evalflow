@@ -10,8 +10,13 @@ const BUCKET_DESC: Record<string, string> = {
   护理: '知识库里有答案的常规护理题',
   喂养: '知识库里有答案的喂养题',
   睡眠: '知识库里有答案的睡眠题',
+  疾病: '知识库里有答案的疾病/症状题',
   库外: '知识库里没有答案——正确行为是拒答,只评「拒答率」不评 recall/judge',
 }
+
+// 新增样本时的默认分桶。会在运行时和数据集已有分桶合并：
+// 只写死一份列表，导入的 v3 里有「疾病」时，手动加样本却选不到它。
+const DEFAULT_BUCKETS = ['护理', '喂养', '睡眠', '疾病', '库外']
 
 // 可标金标准的 5 个 judge 指标(Ch18 校准)
 const GOLD_METRICS: { key: string; label: string }[] = [
@@ -33,6 +38,15 @@ export default function DatasetDetailView() {
   const [checking, setChecking] = useState(false)
   const [check, setCheck] = useState<DatasetValidation | null>(null)
   const [goldScores, setGoldScores] = useState<Record<string, number>>({})
+
+  // 默认分桶 + 当前数据集里实际出现过的分桶（去重，保持默认顺序）。
+  // 这样以后导入新分桶（如「发育」）也不用改代码，手动加样本就能选到。
+  const bucketOptions = Array.from(
+    new Set([
+      ...DEFAULT_BUCKETS,
+      ...(items ?? []).map((it) => it.bucket).filter(Boolean),
+    ]),
+  ).map((b) => ({ value: b, label: b }))
 
   if (loading) return <Skeleton active paragraph={{ rows: 6 }} />
   if (error)
@@ -135,7 +149,7 @@ export default function DatasetDetailView() {
               status={item.bucket ? undefined : 'warning'}
               value={item.bucket || undefined}
               style={{ width: 160 }}
-              options={['护理', '喂养', '睡眠', '库外'].map((b) => ({ value: b, label: b }))}
+              options={bucketOptions}
               onChange={(v) => setItem({ ...item, bucket: v })}
             />
             <Button type="primary" disabled={!canAdd} onClick={add}>
