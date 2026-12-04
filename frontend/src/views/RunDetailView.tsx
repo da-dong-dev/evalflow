@@ -37,16 +37,16 @@ function ReportMarkdown({ text }: { text: string }) {
   const flush = () => {
     if (bullets.length) {
       blocks.push(
-        <ul key={`ul-${blocks.length}`} style={{ margin: '4px 0 12px', paddingLeft: 22 }}>
-          {bullets.map((item, i) => <li key={i} style={{ marginBottom: 4 }}>{renderInline(item)}</li>)}
+        <ul key={`ul-${blocks.length}`} style={{ margin: '6px 0 16px', paddingLeft: 24 }}>
+          {bullets.map((item, i) => <li key={i} style={{ marginBottom: 8 }}>{renderInline(item)}</li>)}
         </ul>,
       )
       bullets = []
     }
     if (ordered.length) {
       blocks.push(
-        <ol key={`ol-${blocks.length}`} style={{ margin: '4px 0 12px', paddingLeft: 22 }}>
-          {ordered.map((item, i) => <li key={i} style={{ marginBottom: 4 }}>{renderInline(item)}</li>)}
+        <ol key={`ol-${blocks.length}`} style={{ margin: '6px 0 16px', paddingLeft: 24 }}>
+          {ordered.map((item, i) => <li key={i} style={{ marginBottom: 8 }}>{renderInline(item)}</li>)}
         </ol>,
       )
       ordered = []
@@ -57,7 +57,7 @@ function ReportMarkdown({ text }: { text: string }) {
     const line = raw.trimEnd()
     if (line.startsWith('## ')) {
       flush()
-      blocks.push(<h3 key={`h-${blocks.length}`} style={{ margin: '18px 0 8px', fontSize: 16 }}>{line.slice(3)}</h3>)
+      blocks.push(<h3 key={`h-${blocks.length}`} style={{ margin: '24px 0 10px', fontSize: 16 }}>{line.slice(3)}</h3>)
     } else if (line.startsWith('- ')) {
       if (ordered.length) flush()
       bullets.push(line.slice(2))
@@ -66,13 +66,13 @@ function ReportMarkdown({ text }: { text: string }) {
       ordered.push(line.replace(/^\d+\.\s/, ''))
     } else if (line.trim()) {
       flush()
-      blocks.push(<p key={`p-${blocks.length}`} style={{ margin: '6px 0', lineHeight: 1.7 }}>{renderInline(line)}</p>)
+      blocks.push(<p key={`p-${blocks.length}`} style={{ margin: '8px 0' }}>{renderInline(line)}</p>)
     } else {
       flush()
     }
   }
   flush()
-  return <div style={{ fontSize: 13, color: '#333' }}>{blocks}</div>
+  return <div style={{ fontSize: 14, lineHeight: 1.85, color: '#333' }}>{blocks}</div>
 }
 
 
