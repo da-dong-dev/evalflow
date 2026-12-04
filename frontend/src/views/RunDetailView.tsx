@@ -586,27 +586,40 @@ export default function RunDetailView() {
         {!analyzing && analysis ? (
           <Space direction="vertical" style={{ width: '100%' }} size="middle">
             <ReportMarkdown text={analysis.report} />
-            <Table
-              size="small"
-              rowKey={(row) => `${row.agent}-${row.step}-${row.tool ?? ''}`}
-              dataSource={analysis.trace}
-              columns={[
-                {
-                  title: 'Agent',
-                  dataIndex: 'agent',
-                  render: (v: string) => (
-                    <span>
-                      {AGENT_LABELS[v] ?? v}
-                      <span style={{ color: '#999', marginLeft: 6, fontSize: 12 }}>{v}</span>
-                    </span>
-                  ),
-                },
-                { title: 'Step', dataIndex: 'step', width: 70 },
-                { title: '工具', dataIndex: 'tool', render: (v?: string) => v ?? '—' },
-                { title: '结果', dataIndex: 'ok', width: 70, render: (v: boolean) => (v ? 'OK' : 'FAIL') },
-                { title: '耗时(ms)', dataIndex: 'duration_ms', width: 100 },
-              ]}
-            />
+
+            <div>
+              <h4 style={{ margin: '0 0 4px', fontSize: 15 }}>排查过程（Agent trace）</h4>
+              <p style={{ margin: '0 0 10px', fontSize: 12, color: '#888', lineHeight: 1.7 }}>
+                规划者制定排查计划，调查者只读调用工具取证，撰写者汇总结论。
+                下表记录每一步调用了哪个工具、是否成功和耗时，用于核对报告依据，不参与结论生成。
+              </p>
+              <Table
+                size="small"
+                rowKey={(row) => `${row.agent}-${row.step}-${row.tool ?? ''}`}
+                dataSource={analysis.trace}
+                columns={[
+                  {
+                    title: '角色',
+                    dataIndex: 'agent',
+                    render: (v: string) => (
+                      <span>
+                        {AGENT_LABELS[v] ?? v}
+                        <span style={{ color: '#999', marginLeft: 6, fontSize: 12 }}>{v}</span>
+                      </span>
+                    ),
+                  },
+                  { title: '步骤', dataIndex: 'step', width: 70 },
+                  { title: '工具', dataIndex: 'tool', render: (v?: string) => v ?? '—' },
+                  {
+                    title: '结果',
+                    dataIndex: 'ok',
+                    width: 80,
+                    render: (v: boolean) => <Tag color={v ? 'green' : 'red'}>{v ? '成功' : '失败'}</Tag>,
+                  },
+                  { title: '耗时', dataIndex: 'duration_ms', width: 90, render: (v: number) => `${v} ms` },
+                ]}
+              />
+            </div>
           </Space>
         ) : null}
       </Drawer>
