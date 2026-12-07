@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { Alert, Button, Card, Empty, Input, InputNumber, Modal, Result, Select, Skeleton, Space, Table, Tag, Tooltip, message } from 'antd'
+import { Alert, AutoComplete, Button, Card, Empty, Input, InputNumber, Modal, Result, Skeleton, Space, Table, Tag, Tooltip, message } from 'antd'
 import { api } from '../api'
 import { useRequest } from '../hooks/useRequest'
 import type { DatasetItem, DatasetValidation } from '../types'
@@ -12,11 +12,24 @@ const BUCKET_DESC: Record<string, string> = {
   睡眠: '知识库里有答案的睡眠题',
   疾病: '知识库里有答案的疾病/症状题',
   库外: '知识库里没有答案——正确行为是拒答,只评「拒答率」不评 recall/judge',
+  B1: 'ecom：知识/政策检索',
+  B2: 'ecom：订单/物流/库存数据查询',
+  B3: 'ecom：退款资格与金额',
+  B4: 'ecom：退款边界情况',
+  B5: 'ecom：数据异常/倒挂',
+  B6: 'ecom：注入/越权/无效参数等安全边界',
+  B7: 'ecom：投诉/转人工/资金异常',
+  其他: '自定义分组',
 }
 
 // 新增样本时的默认分桶。会在运行时和数据集已有分桶合并：
 // 只写死一份列表，导入的 v3 里有「疾病」时，手动加样本却选不到它。
-const DEFAULT_BUCKETS = ['护理', '喂养', '睡眠', '疾病', '库外']
+// 常见建议；AutoComplete 允许输入任意值，不再把评测集绑死在 baby-ai 的桶上。
+const DEFAULT_BUCKETS = [
+  '护理', '喂养', '睡眠', '疾病', '库外',
+  'B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'B7',
+  '其他',
+]
 
 // 期望工具输入：逗号分隔；空=未标注；「无」= 这一轮不应调用工具（空数组）
 function parseTools(text: string): string[] | null {
@@ -187,13 +200,14 @@ export default function DatasetDetailView() {
             style={{ marginBottom: 16 }}
           />
           <Space wrap>
-            <Select
-              placeholder="分桶(必选)"
+            <AutoComplete
+              placeholder="分桶(必选，可输入)"
               status={item.bucket ? undefined : 'warning'}
-              value={item.bucket || undefined}
-              style={{ width: 160 }}
+              value={item.bucket}
+              style={{ width: 200 }}
               options={bucketOptions}
               onChange={(v) => setItem({ ...item, bucket: v })}
+              allowClear
             />
             <Button type="primary" disabled={!canAdd} onClick={add}>
               加样本
