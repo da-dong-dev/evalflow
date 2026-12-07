@@ -38,8 +38,45 @@ function ReportMarkdown({ text }: { text: string }) {
   const blocks: JSX.Element[] = []
   let bullets: string[] = []
   let ordered: string[] = []
+  let table: string[][] = []
+
+  const flushTable = () => {
+    if (!table.length) return
+    const [head, ...rows] = table
+    table = []
+    blocks.push(
+      <div key={`table-${blocks.length}`} style={{ overflowX: 'auto', margin: '12px 0 20px' }}>
+        <table style={{ borderCollapse: 'collapse', width: '100%', fontSize: 13 }}>
+          <thead>
+            <tr>
+              {head.map((cell, i) => (
+                <th
+                  key={i}
+                  style={{ border: '1px solid #e8e8e8', background: '#fafafa', padding: '8px 10px', textAlign: 'left', whiteSpace: 'nowrap' }}
+                >
+                  {renderInline(cell)}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row, r) => (
+              <tr key={r}>
+                {row.map((cell, i) => (
+                  <td key={i} style={{ border: '1px solid #f0f0f0', padding: '8px 10px', verticalAlign: 'top' }}>
+                    {renderInline(cell)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>,
+    )
+  }
 
   const flush = () => {
+    flushTable()
     if (bullets.length) {
       blocks.push(
         <ul key={`ul-${blocks.length}`} style={{ margin: '8px 0 24px', paddingLeft: 24, lineHeight: 1.9 }}>
@@ -58,8 +95,19 @@ function ReportMarkdown({ text }: { text: string }) {
     }
   }
 
+  const parseRow = (line: string) =>
+    line.replace(/^\|/, '').replace(/\|$/, '').split('|').map((cell) => cell.trim())
+
   for (const raw of text.split('\n')) {
     const line = raw.trimEnd()
+    if (line.trim().startsWith('|') && line.includes('|')) {
+      if (bullets.length || ordered.length) flush()
+      const cells = parseRow(line.trim())
+      // Markdown 表格的第二行是 |---|:---| 之类的分隔行，不渲染
+      if (cells.every((cell) => /^:?-{3,}:?$/.test(cell))) continue
+      table.push(cells)
+      continue
+    }
     if (line.startsWith('## ')) {
       flush()
       const first = blocks.length === 0
