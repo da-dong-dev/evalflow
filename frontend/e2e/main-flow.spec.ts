@@ -31,11 +31,10 @@ test('主流程:造评测集 → 发评测 → 看结果', async ({ page }) => {
   await page.getByRole('combobox').first().click()
   await page.locator('.ant-select-item-option', { hasText: dsName }).click()
   await page.getByRole('button', { name: '发起评测' }).click()
-  await expect(page.locator('tr', { hasText: dsName }).first()).toBeVisible()
+  // 发起成功后新交互直接进入 run 详情（同时也是「已创建」的反馈），不再停在列表等一行
+  await expect(page).toHaveURL(/\/runs\/\d+/)
 
   // 4. 看结果:状态 done + 费用/指标卡都渲染出来了
-  await page.locator('tr', { hasText: dsName }).getByRole('button', { name: '查看' }).click()
-  await expect(page).toHaveURL(/\/runs\/\d+/)
   await expect(page.getByText('费用统计')).toBeVisible()
   // 状态「done」限到 header 里的 Tag:门禁卡基线选择器标签也含 (done),getByText 会撞
   await expect(page.locator('h2').getByText('done')).toBeVisible()
