@@ -198,7 +198,10 @@ def test_run_export_csv():
     csv_text = "".join(run_export_csv_stream(rid))
     lines = csv_text.strip().splitlines()
     # 表头中文(Ch24):Excel 打开能直接看懂每列
-    assert lines[0].split(",") == ["样本ID", "问题", "回答", "耗时(ms)", "召回(机械)", "忠实度"]
+    assert lines[0].split(",") == [
+        "样本ID", "问题", "回答", "耗时(ms)", "召回(机械)", "忠实度",
+        "工具调用", "被测系统输入Token", "被测系统输出Token",
+    ]
     assert len(lines) == 2  # 表头 + 1 行
     row = lines[1].split(",")
     assert row[0] == str(t1_id)

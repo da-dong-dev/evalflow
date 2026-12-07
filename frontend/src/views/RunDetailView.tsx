@@ -378,15 +378,24 @@ export default function RunDetailView() {
       )}
       <Card title="费用统计" style={{ marginBottom: 16 }}>
         <Descriptions column={3} size="small">
-          <Descriptions.Item label="输入 Token">{run.input_tokens ?? 0}</Descriptions.Item>
-          <Descriptions.Item label="输出 Token">{run.output_tokens ?? 0}</Descriptions.Item>
-          <Descriptions.Item label="总费用(元)">
+          <Descriptions.Item label="EvalFlow 输入 Token">{run.input_tokens ?? 0}</Descriptions.Item>
+          <Descriptions.Item label="EvalFlow 输出 Token">{run.output_tokens ?? 0}</Descriptions.Item>
+          <Descriptions.Item label="EvalFlow 总费用(元)">
             {run.cost === undefined ? '—' : run.cost.toFixed(6)}
           </Descriptions.Item>
-          <Descriptions.Item label="单条平均成本(元)">
-            {run.cost === undefined || !run.item_count ? '—' : (run.cost / run.item_count).toFixed(6)}
+          <Descriptions.Item label="被测系统输入 Token">
+            {run.target_input_tokens ?? '—'}
+          </Descriptions.Item>
+          <Descriptions.Item label="被测系统输出 Token">
+            {run.target_output_tokens ?? '—'}
+          </Descriptions.Item>
+          <Descriptions.Item label="被测系统用量覆盖">
+            {run.target_usage_items == null ? '—' : `${run.target_usage_items}/${run.item_count}`}
           </Descriptions.Item>
         </Descriptions>
+        <div style={{ color: '#999', fontSize: 12 }}>
+          被测系统 Token 由目标系统在评测响应里返回；覆盖数说明有多少条样本提供了该数据，缺失按「—」显示，不按 0 计。
+        </div>
       </Card>
       <Card title="复现上下文" style={{ marginBottom: 16 }}>
         <Descriptions column={2} size="small">
@@ -558,6 +567,23 @@ export default function RunDetailView() {
                     ))
                   : '—',
             },
+            {
+              title: '工具调用',
+              dataIndex: 'tool_calls',
+              render: (calls?: { name: string; code?: string }[]) =>
+                calls?.length
+                  ? calls.map((c, i) => (
+                      <Tag key={`${c.name}-${i}`} color={c.code && c.code !== 'ok' ? 'red' : 'blue'}>
+                        {c.name}{c.code && c.code !== 'ok' ? `:${c.code}` : ''}
+                      </Tag>
+                    ))
+                  : '—',
+            },
+            { title: '目标 Token', dataIndex: 'target_input_tokens',
+              render: (_: unknown, rec: TraceRow) =>
+                rec.target_input_tokens == null && rec.target_output_tokens == null
+                  ? '—'
+                  : `${rec.target_input_tokens ?? '?'} / ${rec.target_output_tokens ?? '?'}` },
             { title: '耗时', dataIndex: 'latency_ms', render: (v: number) => `${v}ms` },
             {
               title: '分数',

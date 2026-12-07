@@ -74,6 +74,8 @@ def run_pipeline_babyai(question: str, top_k: int = 2, retrieval: str = "hybrid"
         # baby-ai 的 Reference 只暴露 {id, text},没有分数。
         # hit@k / MRR 只用 text + 顺序,不受影响;score 只是前端「融合分」的展示位,填 0 占位。
         "hits": [{"text": x["text"], "score": 0.0} for x in refs],
+        "tool_calls": d.get("tool_calls") or [],
+        "usage": d.get("usage"),
     }
 
 

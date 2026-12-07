@@ -9,6 +9,7 @@ METRIC_ORDER = [
     "faithfulness",
     "answer_relevance",
     "answer_correctness",
+    "tool_selection_accuracy",
     "rejection",
 ]
 
@@ -23,5 +24,6 @@ METRIC_LABELS = {
     "faithfulness": "忠实度",
     "answer_relevance": "答案相关性",
     "answer_correctness": "答案正确性",
+    "tool_selection_accuracy": "工具选择正确率",
     "rejection": "拒答率",
 }

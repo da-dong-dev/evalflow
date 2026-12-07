@@ -18,6 +18,19 @@ const BUCKET_DESC: Record<string, string> = {
 // 只写死一份列表，导入的 v3 里有「疾病」时，手动加样本却选不到它。
 const DEFAULT_BUCKETS = ['护理', '喂养', '睡眠', '疾病', '库外']
 
+// 期望工具输入：逗号分隔；空=未标注；「无」= 这一轮不应调用工具（空数组）
+function parseTools(text: string): string[] | null {
+  const v = text.trim()
+  if (!v) return null
+  if (v === '无' || v === 'none' || v === '[]') return []
+  return v.split(/[,，]/).map((s) => s.trim()).filter(Boolean)
+}
+
+function toolsText(tools?: string[] | null): string {
+  if (tools == null) return ''
+  return tools.length ? tools.join(', ') : '无'
+}
+
 // 可标金标准的 5 个 judge 指标(Ch18 校准)
 const GOLD_METRICS: { key: string; label: string }[] = [
   { key: 'context_precision', label: '上下文精度' },
@@ -33,8 +46,10 @@ export default function DatasetDetailView() {
   const nav = useNavigate()
   const { data: ds, loading, error, reload } = useRequest((s) => api.getDataset(id, s), [id])
   const { data: items, reload: reloadItems } = useRequest((s) => api.listItems(id, s), [id])
-  const [item, setItem] = useState({ input: '', expected_output: '', bucket: '' })
+  const [item, setItem] = useState({ input: '', expected_output: '', bucket: '', expected_tools: '' })
   const [goldItem, setGoldItem] = useState<DatasetItem | null>(null)
+  const [toolsItem, setToolsItem] = useState<DatasetItem | null>(null)
+  const [toolsDraft, setToolsDraft] = useState('')
   const [checking, setChecking] = useState(false)
   const [check, setCheck] = useState<DatasetValidation | null>(null)
   const [goldScores, setGoldScores] = useState<Record<string, number>>({})
@@ -73,8 +88,13 @@ export default function DatasetDetailView() {
 
   const add = async () => {
     if (!canAdd) return
-    await api.addItem(id, { ...item, input: item.input.trim() })
-    setItem({ input: '', expected_output: '', bucket: '' })
+    await api.addItem(id, {
+      input: item.input.trim(),
+      expected_output: item.expected_output,
+      bucket: item.bucket,
+      expected_tools: parseTools(item.expected_tools),
+    })
+    setItem({ input: '', expected_output: '', bucket: '', expected_tools: '' })
     message.success('已添加')
     reloadItems()
   }
@@ -82,6 +102,19 @@ export default function DatasetDetailView() {
   const openGold = (it: DatasetItem) => {
     setGoldItem(it)
     setGoldScores(it.gold_scores ?? {})
+  }
+
+  const openTools = (it: DatasetItem) => {
+    setToolsItem(it)
+    setToolsDraft(toolsText(it.expected_tools))
+  }
+
+  const saveTools = async () => {
+    if (!toolsItem) return
+    await api.setItemTools(id, toolsItem.id, parseTools(toolsDraft))
+    setToolsItem(null)
+    message.success('期望工具已保存')
+    reloadItems()
   }
 
   const saveGold = async () => {
@@ -143,6 +176,16 @@ export default function DatasetDetailView() {
             onChange={(e) => setItem({ ...item, expected_output: e.target.value })}
             style={{ marginBottom: 26 }} // showCount 的计数挂在框下方 22px,留位避免压到下一行
           />
+          <label htmlFor="item-tools" style={{ display: 'block', marginBottom: 6, color: '#666' }}>
+            期望工具(逗号分隔;留空=未标注,填「无」=不应调用工具)
+          </label>
+          <Input
+            id="item-tools"
+            placeholder="如: query_order, search_kb"
+            value={item.expected_tools}
+            onChange={(e) => setItem({ ...item, expected_tools: e.target.value })}
+            style={{ marginBottom: 16 }}
+          />
           <Space wrap>
             <Select
               placeholder="分桶(必选)"
@@ -170,6 +213,15 @@ export default function DatasetDetailView() {
           columns={[
             { title: '问题', dataIndex: 'input' },
             { title: '期望要点', dataIndex: 'expected_output' },
+            {
+              title: '期望工具',
+              dataIndex: 'expected_tools',
+              render: (tools?: string[] | null) => (
+                <Tooltip title="用于计算「工具选择正确率」；留空表示未标注，空数组表示这一轮不应调用工具">
+                  <span>{tools == null ? '未标注' : tools.length ? tools.join(', ') : '无'}</span>
+                </Tooltip>
+              ),
+            },
             {
               title: '分桶',
               dataIndex: 'bucket',
@@ -201,9 +253,14 @@ export default function DatasetDetailView() {
               title: '操作',
               key: 'action',
               render: (_: unknown, it: DatasetItem) => (
-                <Button type="link" size="small" onClick={() => openGold(it)}>
-                  标金标准
-                </Button>
+                <>
+                  <Button type="link" size="small" onClick={() => openGold(it)}>
+                    标金标准
+                  </Button>
+                  <Button type="link" size="small" onClick={() => openTools(it)}>
+                    期望工具
+                  </Button>
+                </>
               ),
             },
           ]}
@@ -278,6 +335,24 @@ export default function DatasetDetailView() {
             />
           </div>
         ))}
+      </Modal>
+      <Modal
+        open={toolsItem != null}
+        title={`期望工具 — ${toolsItem?.input ?? ''}`}
+        onCancel={() => setToolsItem(null)}
+        onOk={saveTools}
+        okText="保存"
+        cancelText="取消"
+      >
+        <p style={{ color: '#888', marginTop: 0 }}>
+          逗号分隔，如 <code>query_order, search_kb</code>。留空=未标注（不计分）；
+          填「无」= 这一轮不应调用工具（空数组，会计分）。
+        </p>
+        <Input
+          value={toolsDraft}
+          onChange={(e) => setToolsDraft(e.target.value)}
+          placeholder="query_order, search_kb"
+        />
       </Modal>
     </Space>
   )

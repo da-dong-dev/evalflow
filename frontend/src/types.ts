@@ -17,6 +17,8 @@ export interface DatasetItem {
   expected_output: string
   bucket: string
   gold_scores?: Record<string, number> | null // Ch18 校准:人工金标准 {metric: score}
+  // 期望工具:null=未标注,[]=不应调工具
+  expected_tools?: string[] | null
 }
 
 export interface Run {
@@ -46,6 +48,10 @@ export interface RunDetail {
   input_tokens?: number
   output_tokens?: number
   cost?: number
+  // 被测系统自己报告的 token;target_usage_items=有多少条样本提供了该数据
+  target_input_tokens?: number
+  target_output_tokens?: number
+  target_usage_items?: number
 }
 
 export interface TraceRow {
@@ -54,6 +60,9 @@ export interface TraceRow {
   output: string
   retrieved_context: string
   retrieval_hits?: { text: string; score: number; rank: number }[]
+  tool_calls?: { name: string; code?: string }[]
+  target_input_tokens?: number | null
+  target_output_tokens?: number | null
   latency_ms: number
   scores: { name: string; value: number | null; comment?: string; variance?: number | null }[]  // comment = Judge reason; variance = 采样方差(Ch20)
 }

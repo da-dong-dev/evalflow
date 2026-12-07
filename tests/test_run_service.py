@@ -62,6 +62,48 @@ def test_execute_run_done(monkeypatch):
     s.close()
 
 
+def test_tool_selection_and_target_usage(monkeypatch):
+    # 被测系统返回工具调用与 token：落 trace，并只在有标注时算工具选择正确率。
+    monkeypatch.setattr(
+        run_service, "run_pipeline",
+        lambda q, top_k=2, retrieval="hybrid": {
+            "output": "答",
+            "retrieved_context": "证据",
+            "hits": [{"text": "证据", "score": 0.9}],
+            "tool_calls": [{"name": "query_order", "code": "ok"}],
+            "usage": {"prompt_tokens": 120, "completion_tokens": 30},
+        },
+    )
+    _mock_judges(monkeypatch)
+    init_db()
+    s = SessionLocal()
+    ds = Dataset(name="tool", description="")
+    s.add(ds)
+    s.flush()
+    s.add(DatasetItem(
+        dataset_id=ds.id, input="查订单", expected_output="订单状态",
+        bucket="a", expected_tools=json.dumps(["query_order"]),
+    ))
+    run = Run(dataset_id=ds.id, status="running", config="{}")
+    s.add(run)
+    s.commit()
+    rid = run.id
+    s.close()
+
+    run_service.execute_run(rid)
+
+    s = SessionLocal()
+    tr = s.query(Trace).filter(Trace.run_id == rid).first()
+    assert tr.target_input_tokens == 120
+    assert tr.target_output_tokens == 30
+    assert json.loads(tr.tool_calls) == [{"name": "query_order", "code": "ok"}]
+    score = s.query(Score).filter(
+        Score.trace_id == tr.id, Score.name == "tool_selection_accuracy"
+    ).one()
+    assert score.value == 1.0
+    s.close()
+
+
 def test_generation_records_cost(monkeypatch):
     # 计量到 token 后,Generation 要写对 token 与费用(Ch12 费用统计)
     from backend import llm

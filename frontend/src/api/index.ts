@@ -17,12 +17,17 @@ export const api = {
     request<DatasetItem[]>(`/datasets/${id}/items`, { signal }),
   getDataset: (id: number, signal?: AbortSignal) => request<Dataset>(`/datasets/${id}`, { signal }),
   validateDataset: (id: number, signal?: AbortSignal) => request<DatasetValidation>(`/datasets/${id}/validate`, { signal }),
-  addItem: (id: number, body: { input: string; expected_output: string; bucket: string }) =>
+  addItem: (id: number, body: { input: string; expected_output: string; bucket: string; expected_tools?: string[] | null }) =>
     request<DatasetItem>(`/datasets/${id}/items`, { method: 'POST', data: body }),
   setItemGold: (datasetId: number, itemId: number, goldScores: Record<string, number>) =>
     request<{ id: number; gold_scores: Record<string, number> }>(`/datasets/${datasetId}/items/${itemId}/gold`, {
       method: 'PUT',
       data: { gold_scores: goldScores },
+    }),
+  setItemTools: (datasetId: number, itemId: number, expectedTools: string[] | null) =>
+    request<{ id: number; expected_tools: string[] | null }>(`/datasets/${datasetId}/items/${itemId}/tools`, {
+      method: 'PUT',
+      data: { expected_tools: expectedTools },
     }),
   createRun: (dataset_id: number, config?: { top_k?: number; retrieval?: 'dense' | 'hybrid' }) =>
     request<Run>('/runs', { method: 'POST', data: { dataset_id, config: JSON.stringify(config ?? {}) } }),

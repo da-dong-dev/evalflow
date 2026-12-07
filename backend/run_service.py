@@ -31,6 +31,36 @@ ABSENT_BUCKET = "库外"  # 库外题:知识库里没有答案,正确行为是�
 HEARTBEAT_INTERVAL_SECONDS = 10
 
 
+def _parse_expected_tools(raw: str | None) -> list[str] | None:
+    """DB 里的 expected_tools JSON → list；NULL=未标注，[]=不应调工具。"""
+    if raw is None:
+        return None
+    try:
+        value = json.loads(raw)
+    except (TypeError, json.JSONDecodeError):
+        return None
+    return [str(x) for x in value] if isinstance(value, list) else None
+
+
+def _tool_names(tool_calls: list[dict] | None) -> set[str]:
+    """只取工具名做集合比较；参数值和顺序不参与本轮判定。"""
+    return {
+        str(call.get("name"))
+        for call in (tool_calls or [])
+        if isinstance(call, dict) and call.get("name")
+    }
+
+
+def _tool_score(expected: list[str] | None, actual: list[dict] | None) -> tuple[float, str] | None:
+    """工具选择正确率：集合完全相等记 1，否则 0；未标注返回 None。"""
+    if expected is None:
+        return None
+    exp = {str(name) for name in expected}
+    got = _tool_names(actual)
+    comment = f"期望 [{', '.join(sorted(exp)) or '无'}] / 实际 [{', '.join(sorted(got)) or '无'}]"
+    return (1.0 if exp == got else 0.0), comment
+
+
 def _now_str() -> str:
     """与 models._now 同一格式(本地时间、秒级),保证可以和 created_at 直接比较。"""
     return datetime.now().isoformat(timespec="seconds")
@@ -110,7 +140,10 @@ def execute_run(run_id: int) -> None:
     retrieval = config_retrieval(run.config)
     rows = s.query(DatasetItem).filter(DatasetItem.dataset_id == run.dataset_id).all()
     # 提前取出普通字段:commit 会让 ORM 对象 expire,detached 后访问会 DetachedInstanceError
-    items = [(it.id, it.input, it.expected_output, it.bucket) for it in rows]
+    items = [
+        (it.id, it.input, it.expected_output, it.bucket, _parse_expected_tools(it.expected_tools))
+        for it in rows
+    ]
     run.progress = 0
     s.commit()
     s.close()
@@ -137,8 +170,8 @@ def execute_run(run_id: int) -> None:
     try:
         with ThreadPoolExecutor(max_workers=max(1, settings.run_concurrency)) as pool:
             futures = [
-                pool.submit(_process_item, run_id, iid, inp, exp, bkt, top_k, retrieval)
-                for (iid, inp, exp, bkt) in items
+                pool.submit(_process_item, run_id, iid, inp, exp, bkt, top_k, retrieval, expected_tools)
+                for (iid, inp, exp, bkt, expected_tools) in items
             ]
             for done in as_completed(futures):
                 done.result()  # 样本抛异常 → 整个 run 失败(与旧语义一致)
@@ -155,7 +188,8 @@ def execute_run(run_id: int) -> None:
 
 
 def _process_item(run_id: int, item_id: int, input_: str, expected_output: str,
-                  bucket: str, top_k: int, retrieval: str) -> None:
+                  bucket: str, top_k: int, retrieval: str,
+                  expected_tools: list[str] | None = None) -> None:
     """单样本评测:检索 + 生成 + 打分 + 写 Trace/Score(独立 session,线程安全)。
 
     LLM judge 在开 session 前算完:写锁跨 LLM 调用时,并发写 SQLite 会 database is locked。
@@ -206,11 +240,25 @@ def _process_item(run_id: int, item_id: int, input_: str, expected_output: str,
     prompt_tokens, completion_tokens = llm.get_usage()
     cost = round(llm.compute_cost(prompt_tokens, completion_tokens), 6)
 
+    # 被测系统自己报告的 token 与工具调用；目标未返回时保持 NULL，不伪造 0。
+    raw_tool_calls = out.get("tool_calls")
+    tool_calls = raw_tool_calls if isinstance(raw_tool_calls, list) else []
+    raw_usage = out.get("usage")
+    target_input = target_output = None
+    if isinstance(raw_usage, dict):
+        target_input = raw_usage.get("prompt_tokens")
+        target_output = raw_usage.get("completion_tokens")
+        target_input = int(target_input) if isinstance(target_input, (int, float)) else None
+        target_output = int(target_output) if isinstance(target_output, (int, float)) else None
+
     s = SessionLocal()
     tr = Trace(run_id=run_id, dataset_item_id=item_id,
                input=input_, output=out["output"],
                retrieved_context=out["retrieved_context"],
                retrieval_hits=json.dumps(hits, ensure_ascii=False),
+               tool_calls=json.dumps(tool_calls, ensure_ascii=False),
+               target_input_tokens=target_input,
+               target_output_tokens=target_output,
                latency_ms=latency_ms)
     s.add(tr)
     s.flush()
@@ -239,6 +287,12 @@ def _process_item(run_id: int, item_id: int, input_: str, expected_output: str,
             else:
                 s.add(Score(trace_id=tr.id, name=name, value=r["score"],
                             variance=r.get("variance"), comment=r["reason"]))
+
+    tool_result = _tool_score(expected_tools, tool_calls)
+    if tool_result is not None:
+        value, comment = tool_result
+        s.add(Score(trace_id=tr.id, name="tool_selection_accuracy",
+                    value=value, comment=comment))
     s.commit()
     s.close()
     logger.info("样本评测完成", extra={"run_id": run_id, "trace_id": trace_id, "latency_ms": latency_ms})

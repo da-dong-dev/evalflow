@@ -14,6 +14,17 @@ def test_content_hash_order_independent():
     assert snapshot.content_hash([{"a": 1}]) != snapshot.content_hash([{"a": 2}])
 
 
+def test_content_hash_expected_tools_backward_compatible():
+    # 没有标注时，老文件/老库的哈希必须保持不变
+    base = {"input": "q", "expected_output": "a", "bucket": "b"}
+    assert snapshot.content_hash([base]) == snapshot.content_hash([{**base, "expected_tools": None}])
+    # 空数组是有效标注（不应调工具），必须改变哈希
+    assert snapshot.content_hash([base]) != snapshot.content_hash([{**base, "expected_tools": []}])
+    assert snapshot.content_hash([{**base, "expected_tools": []}]) != snapshot.content_hash(
+        [{**base, "expected_tools": ["query_order"]}]
+    )
+
+
 def test_config_top_k_parse_and_fallback():
     assert snapshot.config_top_k("{}") == 2          # 缺省回退 2
     assert snapshot.config_top_k('{"top_k": 5}') == 5
