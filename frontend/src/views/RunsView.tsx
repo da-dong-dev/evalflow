@@ -37,6 +37,7 @@ export default function RunsView() {
   const [topK, setTopK] = useState(2)
   const [retrieval, setRetrieval] = useState<'dense' | 'hybrid'>('hybrid')
   const [selected, setSelected] = useState<number[]>([])
+  const [starting, setStarting] = useState(false)
 
   useEffect(() => {
     const hasRunning = runs?.some((r) => r.status === 'running')
@@ -58,8 +59,18 @@ export default function RunsView() {
 
   const start = async () => {
     if (sel === null) return
-    await api.createRun(sel, { top_k: topK, retrieval })
-    reload()
+    setStarting(true)
+    try {
+      const run = await api.createRun(sel, { top_k: topK, retrieval })
+      message.success(`已创建 Run #${run.id}`)
+      // 直接进入详情：既是最明确的反馈，也能马上看到进度
+      nav(`/runs/${run.id}`)
+    } catch (e) {
+      // 旧实现没有 catch：403/网络错误只会留下一个未处理的 Promise，用户看不到任何提示
+      message.error(e instanceof Error ? e.message : '发起评测失败')
+    } finally {
+      setStarting(false)
+    }
   }
 
   const compare = () => nav(`/compare?ids=${selected.join(',')}`)
@@ -91,7 +102,7 @@ export default function RunsView() {
             { value: 'dense', label: '纯向量' },
           ]}
         />
-        <Button type="primary" disabled={sel === null} onClick={start}>
+        <Button type="primary" disabled={sel === null} loading={starting} onClick={start}>
           发起评测
         </Button>
         <Button disabled={selected.length < 2} onClick={compare}>

@@ -10,6 +10,7 @@ export const METRIC_LABELS: Record<string, string> = {
   faithfulness: '忠实度',
   answer_relevance: '答案相关性',
   answer_correctness: '答案正确性',
+  tool_selection_accuracy: '工具选择正确率',
   rejection: '拒答率',
 }
 
@@ -23,6 +24,7 @@ export const METRIC_DESC: Record<string, string> = {
   faithfulness: 'LLM 裁判:回答是否忠于证据、没有编造夸大',
   answer_relevance: 'LLM 裁判:回答是否切题,有没有答非所问',
   answer_correctness: 'LLM 裁判:回答与标准答案要点是否语义一致',
+  tool_selection_accuracy: '机械指标:实际调用的工具集合是否与数据集标注完全一致(1/0)',
   rejection: '机械指标:库外题是否正确地拒答(命中拒答词记 1)',
 }
 

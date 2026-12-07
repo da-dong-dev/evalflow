@@ -44,8 +44,21 @@ def effective_retrieval(requested: str, external: dict) -> str:
 
 
 def content_hash(items: list[dict]) -> str:
-    """对一组 dict 做稳定哈希(与 dict/key 顺序无关),用于「内容是否变化」校验。"""
-    normalized = [dict(sorted(it.items())) for it in items]
+    """对一组 dict 做稳定哈希(与 dict/key 顺序无关),用于「内容是否变化」校验。
+
+    `expected_tools` 是后加的字段：只有真的有标注时才纳入哈希。
+    这样老数据集文件的 dataset_hash 保持不变，新增工具标注才会改变可比性。
+    """
+    normalized = []
+    for it in items:
+        item = dict(it)
+        tools = item.get("expected_tools")
+        if tools is None:
+            item.pop("expected_tools", None)
+        elif isinstance(tools, list):
+            # 工具顺序不影响判定，哈希也不应因换顺序而变
+            item["expected_tools"] = sorted(str(x) for x in tools)
+        normalized.append(dict(sorted(item.items())))
     normalized.sort(key=lambda d: json.dumps(d, ensure_ascii=False, sort_keys=True))
     payload = json.dumps(normalized, ensure_ascii=False, sort_keys=True)
     return hashlib.md5(payload.encode("utf-8")).hexdigest()
@@ -83,10 +96,24 @@ def build_snapshot(dataset_id: int, top_k: int, retrieval: str = "hybrid") -> di
     from backend.models import DatasetItem
 
     s = SessionLocal()
-    rows = s.query(DatasetItem.input, DatasetItem.expected_output, DatasetItem.bucket) \
-           .filter(DatasetItem.dataset_id == dataset_id).all()
+    rows = s.query(
+        DatasetItem.input,
+        DatasetItem.expected_output,
+        DatasetItem.bucket,
+        DatasetItem.expected_tools,
+    ).filter(DatasetItem.dataset_id == dataset_id).all()
     s.close()
-    items = [{"input": i, "expected_output": e, "bucket": b} for i, e, b in rows]
+    items = []
+    for i, e, b, tools in rows:
+        item = {"input": i, "expected_output": e, "bucket": b}
+        if tools is not None:
+            try:
+                item["expected_tools"] = json.loads(tools)
+            except (TypeError, json.JSONDecodeError):
+                # 坏标注不静默丢掉：把它当成「未标注」，同时保留原字符串参与哈希，
+                # 避免一个手写坏 JSON 让两次 run 被误判为同一批题。
+                item["expected_tools"] = tools
+        items.append(item)
 
     external = _external_snapshot()  # Ch26:被测系统(外部)的状态
     return {

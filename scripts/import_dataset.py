@@ -44,11 +44,22 @@ def _load(path: Path) -> tuple[dict, str]:
         for key in ("input", "expected_output", "bucket"):
             if key not in it:
                 raise SystemExit(f"第 {i} 条缺少字段 {key}")
+        tools = it.get("expected_tools")
+        if tools is not None and (
+            not isinstance(tools, list) or any(not isinstance(x, str) for x in tools)
+        ):
+            raise SystemExit(f"第 {i} 条 expected_tools 必须是字符串数组或 null")
 
-    payload = [
-        {"input": it["input"], "expected_output": it["expected_output"], "bucket": it["bucket"]}
-        for it in items
-    ]
+    payload = []
+    for it in items:
+        item = {
+            "input": it["input"],
+            "expected_output": it["expected_output"],
+            "bucket": it["bucket"],
+        }
+        if "expected_tools" in it:
+            item["expected_tools"] = it["expected_tools"]
+        payload.append(item)
     digest = content_hash(payload)
     recorded = data.get("dataset_hash")
     if recorded and recorded != digest:
@@ -94,6 +105,11 @@ def main() -> None:
                     expected_output=it["expected_output"],
                     bucket=it["bucket"],
                     gold_scores=json.dumps(gold, ensure_ascii=False) if gold is not None else None,
+                    expected_tools=(
+                        json.dumps(it["expected_tools"], ensure_ascii=False)
+                        if "expected_tools" in it
+                        else None
+                    ),
                 )
             )
         s.commit()

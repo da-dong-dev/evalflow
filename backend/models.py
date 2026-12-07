@@ -31,6 +31,8 @@ class DatasetItem(Base):
     expected_output = Column(Text)      # ground truth 要点(召回用)
     bucket = Column(String)             # 分桶标签
     gold_scores = Column(Text, default=None)  # Ch18:人工金标准 JSON,如 {"faithfulness": 0.9}(校准用)
+    # 期望工具 JSON:["query_order", ...]；[] 表示「这一轮不应调工具」；NULL 表示未标注
+    expected_tools = Column(Text, default=None)
     dataset = relationship("Dataset", back_populates="items")
 
 
@@ -59,6 +61,11 @@ class Trace(Base):
     output = Column(Text)
     retrieved_context = Column(Text)   # 检索证据(忠实度要用)
     retrieval_hits = Column(Text, default="[]")  # 检索命中 JSON:[{text, score, rank}]
+    # 被测系统本轮实际调用的工具 JSON:[{name, code}]；NULL = 老数据/目标未返回
+    tool_calls = Column(Text, default=None)
+    # 被测系统自己报告的 token；NULL = 目标未返回，不能当 0
+    target_input_tokens = Column(Integer, default=None)
+    target_output_tokens = Column(Integer, default=None)
     latency_ms = Column(Integer, default=0)
     created_at = Column(String, default=_now)
 

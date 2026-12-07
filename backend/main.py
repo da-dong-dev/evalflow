@@ -107,6 +107,11 @@ class ItemIn(BaseModel):
     input: str
     expected_output: str
     bucket: str = ""
+    expected_tools: list[str] | None = None
+
+
+class ExpectedToolsIn(BaseModel):
+    expected_tools: list[str] | None = None
 
 
 class GoldIn(BaseModel):
@@ -153,8 +158,17 @@ def create_dataset(body: DatasetIn):
 @app.post("/datasets/{dataset_id}/items")
 def add_item(dataset_id: int, body: ItemIn):
     s = SessionLocal()
-    it = DatasetItem(dataset_id=dataset_id, input=body.input,
-                     expected_output=body.expected_output, bucket=body.bucket)
+    it = DatasetItem(
+        dataset_id=dataset_id,
+        input=body.input,
+        expected_output=body.expected_output,
+        bucket=body.bucket,
+        expected_tools=(
+            json.dumps(body.expected_tools, ensure_ascii=False)
+            if body.expected_tools is not None
+            else None
+        ),
+    )
     s.add(it)
     ds = s.get(Dataset, dataset_id)
     if ds is not None:  # 加样本视为「修改」,刷新 updated_at 让列表按修改时间倒序
@@ -162,7 +176,12 @@ def add_item(dataset_id: int, body: ItemIn):
     s.commit()
     s.refresh(it)
     s.close()
-    return {"id": it.id, "input": it.input, "bucket": it.bucket}
+    return {
+        "id": it.id,
+        "input": it.input,
+        "bucket": it.bucket,
+        "expected_tools": body.expected_tools,
+    }
 
 
 def _parse_gold(raw: str | None) -> dict | None:
@@ -175,13 +194,57 @@ def _parse_gold(raw: str | None) -> dict | None:
         return None
 
 
+def _parse_expected_tools(raw: str | None) -> list[str] | None:
+    """expected_tools 列解析成字符串列表；NULL=未标注，[]=不应调工具。"""
+    if raw is None:
+        return None
+    try:
+        value = json.loads(raw)
+    except (TypeError, json.JSONDecodeError):
+        return None
+    return [str(x) for x in value] if isinstance(value, list) else None
+
+
+def _parse_tool_calls(raw: str | None) -> list[dict]:
+    """trace.tool_calls 列解析成 list；坏数据按空列表处理。"""
+    if not raw:
+        return []
+    try:
+        value = json.loads(raw)
+    except (TypeError, json.JSONDecodeError):
+        return []
+    return value if isinstance(value, list) else []
+
+
 @app.get("/datasets/{dataset_id}/items")
 def list_items(dataset_id: int):
     s = SessionLocal()
     items = s.query(DatasetItem).filter(DatasetItem.dataset_id == dataset_id).all()
     s.close()
     return [{"id": it.id, "input": it.input, "expected_output": it.expected_output,
-             "bucket": it.bucket, "gold_scores": _parse_gold(it.gold_scores)} for it in items]
+             "bucket": it.bucket, "gold_scores": _parse_gold(it.gold_scores),
+             "expected_tools": _parse_expected_tools(it.expected_tools)} for it in items]
+
+
+@app.put("/datasets/{dataset_id}/items/{item_id}/tools")
+def set_item_tools(dataset_id: int, item_id: int, body: ExpectedToolsIn):
+    """标注期望工具；传 null 清空标注，传 [] 表示「这一轮不应调用工具」。"""
+    s = SessionLocal()
+    item = s.get(DatasetItem, item_id)
+    if item is None or item.dataset_id != dataset_id:
+        s.close()
+        raise HTTPException(status_code=404, detail="样本不存在")
+    item.expected_tools = (
+        json.dumps(body.expected_tools, ensure_ascii=False)
+        if body.expected_tools is not None
+        else None
+    )
+    ds = s.get(Dataset, dataset_id)
+    if ds is not None:
+        ds.updated_at = _now()
+    s.commit()
+    s.close()
+    return {"id": item_id, "expected_tools": body.expected_tools}
 
 
 @app.get("/datasets/{dataset_id}/validate")
@@ -564,6 +627,9 @@ def list_traces(run_id: int):
         out.append({"trace_id": tr.id, "input": tr.input, "output": tr.output,
                     "retrieved_context": tr.retrieved_context,
                     "retrieval_hits": json.loads(tr.retrieval_hits or "[]"),
+                    "tool_calls": _parse_tool_calls(tr.tool_calls),
+                    "target_input_tokens": tr.target_input_tokens,
+                    "target_output_tokens": tr.target_output_tokens,
                     "latency_ms": tr.latency_ms, "scores": scs})
     s.close()
     return out

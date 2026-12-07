@@ -44,7 +44,11 @@ class Settings(BaseSettings):
     ecom_max_rpm: int = 30
     # —— Ch33 Run 失败归因多 Agent ——
     enable_run_analysis: bool = False      # 关闭时 /runs/{id}/analyze 404
-    run_analysis_max_steps: int = 5        # Investigator 最大工具步数
+    # fixed = 旧 Planner→Investigator→Writer；dynamic = Supervisor 动态选 specialist。
+    # 先默认 fixed，验证后再切 default。
+    run_analysis_orchestrator: str = "fixed"
+    run_analysis_max_steps: int = 5        # fixed 模式 Investigator 最大工具步数
+    run_analysis_max_delegations: int = 3  # dynamic 模式最多委派几次 specialist
     run_analysis_trace_limit: int = 10     # 低分 trace 最大条数
     # 公网保护：每个 IP 每分钟 1 次；每日按固定成本估算（不是 token 对账）
     rate_limit_analysis_per_minute: int = 1

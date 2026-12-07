@@ -65,6 +65,18 @@ def aggregate_run(run_id: int) -> dict:
             total_input += g.input_tokens or 0
             total_output += g.output_tokens or 0
             total_cost += g.cost or 0.0
+    # 被测系统自己报告的 token。NULL 表示目标没返回，不能当 0；
+    # 因此额外给一个「有多少条样本提供了 usage」的计数，避免把缺失误读成零消耗。
+    target_usage_items = sum(
+        1 for tr in traces
+        if tr.target_input_tokens is not None or tr.target_output_tokens is not None
+    )
+    target_input = (
+        sum(tr.target_input_tokens or 0 for tr in traces) if target_usage_items else None
+    )
+    target_output = (
+        sum(tr.target_output_tokens or 0 for tr in traces) if target_usage_items else None
+    )
     s.close()  # 后面的计算全在内存里做,先把连接还掉
 
     # ---- ⑤ 这次 run 实际评了哪些指标 ----
@@ -149,13 +161,18 @@ def aggregate_run(run_id: int) -> dict:
         "input_tokens": total_input,
         "output_tokens": total_output,
         "cost": round(total_cost, 6),
+        # 被测系统自己报告的用量；target_usage_items 说明这些数字覆盖了几条样本
+        "target_input_tokens": target_input,
+        "target_output_tokens": target_output,
+        "target_usage_items": target_usage_items,
     }
 
 
 def dataset_comparability(run_a_id: int, run_b_id: int) -> dict:
     """两次 run 的评测集是不是「同一批题」——这是分数能不能直接比的前提(Ch29)。
 
-    `dataset_hash` 覆盖 (input, expected_output, bucket):任何一条样本增删改都会变,
+    `dataset_hash` 覆盖 (input, expected_output, bucket) 以及有标注时的 expected_tools:
+    任何一条样本增删改都会变,
     所以它比手写的 version 号可靠(version 要靠人记得 bump,容易和实际漂移)。
 
     拿两个不同版本的评测集算出的均值去比,**比的是两个不同的东西**——
@@ -269,11 +286,24 @@ def run_export_csv_stream(run_id: int):
         present = {n for d in score_by_trace.values() for n in d}
         metrics = [m for m in METRIC_ORDER if m in present] + [m for m in present if m not in METRIC_ORDER]
 
-        yield _csv_line(["样本ID", "问题", "回答", "耗时(ms)"] + [METRIC_LABELS.get(m, m) for m in metrics])
+        yield _csv_line(
+            ["样本ID", "问题", "回答", "耗时(ms)"]
+            + [METRIC_LABELS.get(m, m) for m in metrics]
+            + ["工具调用", "被测系统输入Token", "被测系统输出Token"]
+        )
 
         # yield_per:分批从库里取,不在内存里堆积整表的正文
         for t in s.query(Trace).filter(Trace.run_id == run_id).order_by(Trace.id).yield_per(500):
             sc = score_by_trace.get(t.id, {})
-            yield _csv_line([t.id, t.input, t.output, t.latency_ms] + [sc.get(m, "") for m in metrics])
+            try:
+                calls = json.loads(t.tool_calls or "[]")
+                tools = ",".join(str(c.get("name")) for c in calls if isinstance(c, dict))
+            except (TypeError, json.JSONDecodeError):
+                tools = ""
+            yield _csv_line(
+                [t.id, t.input, t.output, t.latency_ms]
+                + [sc.get(m, "") for m in metrics]
+                + [tools, t.target_input_tokens, t.target_output_tokens]
+            )
     finally:
         s.close()

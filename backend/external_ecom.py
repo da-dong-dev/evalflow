@@ -81,7 +81,13 @@ def run_pipeline_ecom(question: str, top_k: int = 2, retrieval: str = "hybrid") 
         }
         for item in (data.get("hits") or [])
     ]
-    return {"output": str(data.get("answer") or ""), "retrieved_context": context, "hits": hits}
+    return {
+        "output": str(data.get("answer") or ""),
+        "retrieved_context": context,
+        "hits": hits,
+        "tool_calls": data.get("tool_calls") or [],
+        "usage": data.get("usage"),
+    }
 
 
 def fetch_meta() -> dict | None:
