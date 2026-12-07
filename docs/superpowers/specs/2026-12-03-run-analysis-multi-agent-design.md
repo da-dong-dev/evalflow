@@ -1,6 +1,7 @@
 # Run 失败归因：Planner → Investigator → Writer 多 Agent
 
-> 2026-12-03。状态：待确认。
+> 2026-12-03。状态：已被 `2026-12-07-dynamic-agent-orchestration-design.md` 扩展；
+> 本文保留为固定链路的原始设计（`RUN_ANALYSIS_ORCHESTRATOR=fixed` 时仍走这里）。
 > 目标：给一次 run 一个「可读的失败归因报告」，并展示一条真实的多 Agent 编排链路。
 
 ---

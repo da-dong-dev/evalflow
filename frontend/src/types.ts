@@ -205,6 +205,9 @@ export interface RunAnalysisTrace {
   tool: string | null
   ok: boolean
   duration_ms: number
+  // dynamic 编排：supervisor 的目标角色与决策理由
+  target?: string | null
+  reason?: string | null
 }
 
 export interface RunAnalysisResult {
@@ -213,4 +216,6 @@ export interface RunAnalysisResult {
   status: string
   report: string
   trace: RunAnalysisTrace[]
+  // dynamic 编排路径；fixed 模式也会返回 planner→investigator→writer
+  route?: string[]
 }
